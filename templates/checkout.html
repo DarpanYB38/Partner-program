@@ -4,27 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Official Payment Portal — Orviqon Technologies</title>
-    <!-- Keep this in <head> -->
-    <script src="https://razorpay.com">
-            // Ensure Razorpay script is loaded even on slow networks
-    if (typeof Razorpay === "undefined") {
-        await new Promise((resolve, reject) => {
-            const script = document.createElement("script");
-            script.src = "https://razorpay.com";
-            script.onload = resolve;
-            script.onerror = () => reject(new Error("Razorpay blocked by browser/adblocker"));
-            document.head.appendChild(script);
-        }).catch(() => {
-            alert("Payment gateway was blocked by your browser's AdBlocker or Brave Shields. Please disable shields/adblocker and try again.");
-            btn.disabled = false;
-            btn.innerText = "Pay Securely via Razorpay";
-            return;
-        });
-    }
-    if (typeof Razorpay === "undefined") return;
-
-    </script>
-    
+    <script src="https://razorpay.com"></script>
     <style>
         body { font-family: system-ui, sans-serif; background: #0b0f19; color: #f8fafc; margin: 0; padding: 20px; }
         .container { max-width: 520px; margin: 30px auto; background: #111827; padding: 28px; border-radius: 12px; border: 1px solid #1f2937; }
@@ -98,10 +78,28 @@ document.getElementById("payForm").addEventListener("submit", async function(e) 
     const orderData = await res.json();
 
     if (!orderData.order_id) {
-        alert("Error creating order. Please check details.");
+        alert("Razorpay Error: " + (orderData.error || "Could not create order."));
         btn.disabled = false;
         btn.innerText = "Pay Securely via Razorpay";
         return;
+    }
+
+    // Fallback loader if checkout.js was slow or blocked
+    if (typeof Razorpay === "undefined") {
+        try {
+            await new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "https://razorpay.com";
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.appendChild(script);
+            });
+        } catch (err) {
+            alert("Payment popup was blocked by your browser/AdBlocker. Please disable Shields or AdBlocker and try again.");
+            btn.disabled = false;
+            btn.innerText = "Pay Securely via Razorpay";
+            return;
+        }
     }
 
     const options = {
@@ -137,6 +135,7 @@ document.getElementById("payForm").addEventListener("submit", async function(e) 
             }
         }
     };
+
     const rzp = new Razorpay(options);
     rzp.open();
     btn.disabled = false;
