@@ -210,6 +210,37 @@ def mark_paid(deal_id):
     deal.payout_status = "Paid"
     db.session.commit()
     return redirect(url_for("admin"))
+    
+@app.route("/create-order", methods=["POST"])
+def create_order():
+    try:
+        data = request.json
+        plan_key = data.get("plan_key")
+        if plan_key not in PLANS:
+            return jsonify({"error": "Invalid plan selected"}), 400
+
+        plan = PLANS[plan_key]
+        amount_paise = plan["price"] * 100
+
+        raw_ref = (data.get("ref_code") or session.get("ref_code") or "DIRECT").strip().upper()
+        partner = Partner.query.filter_by(ref_code=raw_ref).first()
+        verified_ref = partner.ref_code if partner else "DIRECT"
+
+        order = client.order.create({
+            "amount": amount_paise,
+            "currency": "INR",
+            "payment_capture": 1,
+            "notes": {
+                "salesperson_code": verified_ref,
+                "plan": plan["name"],
+                "client_name": data.get("client_name", "")
+            }
+        })
+        return jsonify({"order_id": order["id"], "amount": amount_paise, "verified_ref": verified_ref})
+    except Exception as e:
+        print("RAZORPAY ERROR:", str(e))
+        return jsonify({"error": str(e)}), 500
+
 
 if __name__ == "__main__":
     app.run(debug=True)
