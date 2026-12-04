@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Official Payment Portal — Orviqon Technologies</title>
-    <script src="https://razorpay.com"></script>
     <style>
         body { font-family: system-ui, sans-serif; background: #0b0f19; color: #f8fafc; margin: 0; padding: 20px; }
         .container { max-width: 520px; margin: 30px auto; background: #111827; padding: 28px; border-radius: 12px; border: 1px solid #1f2937; }
@@ -54,8 +53,9 @@
         <a href="/partner/login">Sales Partner Login →</a>
     </div>
 </div>
+
 <script>
-const RZP_SCRIPT_URL = "https://" + "https://razorpay.com" + "/v1/checkout.js";
+const RZP_SCRIPT_URL = "https://checkout" + "." + "razorpay" + "." + "com/v1/checkout.js";
 
 function loadRazorpaySDK() {
     return new Promise((resolve, reject) => {
@@ -70,7 +70,6 @@ function loadRazorpaySDK() {
     });
 }
 
-// Preload immediately when page opens
 loadRazorpaySDK().catch(() => {});
 
 document.getElementById("payForm").addEventListener("submit", async function(e) {
@@ -150,6 +149,5 @@ document.getElementById("payForm").addEventListener("submit", async function(e) 
     btn.innerText = "Pay Securely via Razorpay";
 });
 </script>
-
 </body>
 </html>
