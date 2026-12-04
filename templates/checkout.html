@@ -54,8 +54,25 @@
         <a href="/partner/login">Sales Partner Login →</a>
     </div>
 </div>
-
 <script>
+const RZP_SCRIPT_URL = "https://" + "https://razorpay.com" + "/v1/checkout.js";
+
+function loadRazorpaySDK() {
+    return new Promise((resolve, reject) => {
+        if (typeof window.Razorpay !== "undefined") {
+            return resolve();
+        }
+        const script = document.createElement("script");
+        script.src = RZP_SCRIPT_URL;
+        script.onload = resolve;
+        script.onerror = () => reject(new Error("Failed to load Razorpay SDK"));
+        document.head.appendChild(script);
+    });
+}
+
+// Preload immediately when page opens
+loadRazorpaySDK().catch(() => {});
+
 document.getElementById("payForm").addEventListener("submit", async function(e) {
     e.preventDefault();
     const btn = document.getElementById("payBtn");
@@ -84,22 +101,13 @@ document.getElementById("payForm").addEventListener("submit", async function(e) 
         return;
     }
 
-    // Fallback loader if checkout.js was slow or blocked
-    if (typeof Razorpay === "undefined") {
-        try {
-            await new Promise((resolve, reject) => {
-                const script = document.createElement("script");
-                script.src = "https://razorpay.com";
-                script.onload = resolve;
-                script.onerror = reject;
-                document.head.appendChild(script);
-            });
-        } catch (err) {
-            alert("Payment popup was blocked by your browser/AdBlocker. Please disable Shields or AdBlocker and try again.");
-            btn.disabled = false;
-            btn.innerText = "Pay Securely via Razorpay";
-            return;
-        }
+    try {
+        await loadRazorpaySDK();
+    } catch (err) {
+        alert("Payment gateway blocked. Please disable AdBlocker/Shields and try again.");
+        btn.disabled = false;
+        btn.innerText = "Pay Securely via Razorpay";
+        return;
     }
 
     const options = {
@@ -136,11 +144,12 @@ document.getElementById("payForm").addEventListener("submit", async function(e) 
         }
     };
 
-    const rzp = new Razorpay(options);
+    const rzp = new window.Razorpay(options);
     rzp.open();
     btn.disabled = false;
     btn.innerText = "Pay Securely via Razorpay";
 });
 </script>
+
 </body>
 </html>
