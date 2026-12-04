@@ -9,24 +9,20 @@ from werkzeug.security import generate_password_hash, check_password_hash
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "change-this-to-a-long-random-secret-key")
 
-# Connect to Free Supabase PostgreSQL (or SQLite locally for testing)
-db_url = os.environ.get("DATABASE_URL", "sqlite:///orviqon.db")
+db_url = os.environ.get("DATABASE_URL", "sqlite:///orviqon.db").strip()
 if db_url.startswith("postgres://"):
     db_url = db_url.replace("postgres://", "postgresql://", 1)
 app.config["SQLALCHEMY_DATABASE_URI"] = db_url
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
-
 db = SQLAlchemy(app)
 
-# Razorpay Keys (Set these in Render Environment Variables)
-RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "rzp_test_YOUR_KEY_ID")
-RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "YOUR_KEY_SECRET")
-ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "OrviqonAdmin@2026")
+RAZORPAY_KEY_ID = os.environ.get("RAZORPAY_KEY_ID", "").strip()
+RAZORPAY_KEY_SECRET = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "OrviqonAdmin@2026").strip()
 
 client = razorpay.Client(auth=(RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET))
 
-# Server-Side Locked Plans (Tamper-Proof)
 PLANS = {
     "starter": {"name": "Starter Plan", "price": 7999},
     "basic": {"name": "Basic Plan", "price": 14999},
@@ -34,7 +30,6 @@ PLANS = {
     "professional": {"name": "Professional Plan", "price": 59999},
 }
 
-# --- DATABASE MODELS ---
 class Partner(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False)
@@ -42,7 +37,7 @@ class Partner(db.Model):
     password_hash = db.Column(db.String(256), nullable=False)
     ref_code = db.Column(db.String(20), unique=True, nullable=False)
     upi_id = db.Column(db.String(100), nullable=False)
-    commission_rate = db.Column(db.Float, default=0.20)  # 0.20 = 20%, 0.30 = 30%
+    commission_rate = db.Column(db.Float, default=0.20)
 
 class Deal(db.Model):
     id = db.Column(db.Integer, primary_key=True)
@@ -55,12 +50,11 @@ class Deal(db.Model):
     commission_amount = db.Column(db.Float, nullable=False)
     razorpay_order_id = db.Column(db.String(100), unique=True, nullable=False)
     razorpay_payment_id = db.Column(db.String(100), unique=True, nullable=False)
-    payout_status = db.Column(db.String(20), default="Pending")  # Pending / Paid
+    payout_status = db.Column(db.String(20), default="Pending")
 
 with app.app_context():
     db.create_all()
 
-# --- 1. PUBLIC CHECKOUT PAGE (Captures ?ref=ORV101 safely in server session) ---
 @app.route("/")
 def checkout():
     ref = request.args.get("ref")
@@ -75,35 +69,36 @@ def checkout():
         rzp_key=RAZORPAY_KEY_ID,
     )
 
-# --- 2. SECURE ORDER CREATION (Server calculates price, never client) ---
 @app.route("/create-order", methods=["POST"])
 def create_order():
-    data = request.json
-    plan_key = data.get("plan_key")
-    if plan_key not in PLANS:
-        return jsonify({"error": "Invalid plan selected"}), 400
+    try:
+        data = request.json
+        plan_key = data.get("plan_key")
+        if plan_key not in PLANS:
+            return jsonify({"error": "Invalid plan selected"}), 400
 
-    plan = PLANS[plan_key]
-    amount_paise = plan["price"] * 100
+        plan = PLANS[plan_key]
+        amount_paise = plan["price"] * 100
 
-    # Validate referral code if typed manually or from session
-    raw_ref = (data.get("ref_code") or session.get("ref_code") or "DIRECT").strip().upper()
-    partner = Partner.query.filter_by(ref_code=raw_ref).first()
-    verified_ref = partner.ref_code if partner else "DIRECT"
+        raw_ref = (data.get("ref_code") or session.get("ref_code") or "DIRECT").strip().upper()
+        partner = Partner.query.filter_by(ref_code=raw_ref).first()
+        verified_ref = partner.ref_code if partner else "DIRECT"
 
-    order = client.order.create({
-        "amount": amount_paise,
-        "currency": "INR",
-        "payment_capture": 1,
-        "notes": {
-            "salesperson_code": verified_ref,
-            "plan": plan["name"],
-            "client_name": data.get("client_name", "")
-        }
-    })
-    return jsonify({"order_id": order["id"], "amount": amount_paise, "verified_ref": verified_ref})
+        order = client.order.create({
+            "amount": amount_paise,
+            "currency": "INR",
+            "payment_capture": 1,
+            "notes": {
+                "salesperson_code": verified_ref,
+                "plan": plan["name"],
+                "client_name": data.get("client_name", "")
+            }
+        })
+        return jsonify({"order_id": order["id"], "amount": amount_paise, "verified_ref": verified_ref})
+    except Exception as e:
+        print("RAZORPAY ERROR:", str(e))
+        return jsonify({"error": str(e)}), 500
 
-# --- 3. CRYPTOGRAPHIC PAYMENT VERIFICATION (Prevents fake payments) ---
 @app.route("/verify-payment", methods=["POST"])
 def verify_payment():
     data = request.json
@@ -111,14 +106,12 @@ def verify_payment():
     payment_id = data.get("razorpay_payment_id", "")
     signature = data.get("razorpay_signature", "")
 
-    # Verify HMAC-SHA256 Signature
     body = f"{order_id}|{payment_id}".encode("utf-8")
     expected_sig = hmac.new(RAZORPAY_KEY_SECRET.encode("utf-8"), body, hashlib.sha256).hexdigest()
 
     if not hmac.compare_digest(expected_sig, signature):
         return jsonify({"status": "failed", "message": "Signature verification failed!"}), 400
 
-    # Prevent duplicate saves
     if Deal.query.filter_by(razorpay_payment_id=payment_id).first():
         return jsonify({"status": "success"})
 
@@ -144,7 +137,6 @@ def verify_payment():
     db.session.commit()
     return jsonify({"status": "success"})
 
-# --- 4. SALESPERSON DASHBOARD (Shows ONLY their deals & masked phone) ---
 @app.route("/partner/login", methods=["GET", "POST"])
 def partner_login():
     if request.method == "POST":
@@ -173,7 +165,6 @@ def partner_dashboard():
         pending_payout=pending_payout,
     )
 
-# --- 5. YOUR ADMIN PANEL (Create Partners & Mark Commissions Paid) ---
 @app.route("/admin", methods=["GET", "POST"])
 def admin():
     if request.method == "POST" and "admin_pass" in request.form:
@@ -210,37 +201,6 @@ def mark_paid(deal_id):
     deal.payout_status = "Paid"
     db.session.commit()
     return redirect(url_for("admin"))
-    
-@app.route("/create-order", methods=["POST"])
-def create_order():
-    try:
-        data = request.json
-        plan_key = data.get("plan_key")
-        if plan_key not in PLANS:
-            return jsonify({"error": "Invalid plan selected"}), 400
-
-        plan = PLANS[plan_key]
-        amount_paise = plan["price"] * 100
-
-        raw_ref = (data.get("ref_code") or session.get("ref_code") or "DIRECT").strip().upper()
-        partner = Partner.query.filter_by(ref_code=raw_ref).first()
-        verified_ref = partner.ref_code if partner else "DIRECT"
-
-        order = client.order.create({
-            "amount": amount_paise,
-            "currency": "INR",
-            "payment_capture": 1,
-            "notes": {
-                "salesperson_code": verified_ref,
-                "plan": plan["name"],
-                "client_name": data.get("client_name", "")
-            }
-        })
-        return jsonify({"order_id": order["id"], "amount": amount_paise, "verified_ref": verified_ref})
-    except Exception as e:
-        print("RAZORPAY ERROR:", str(e))
-        return jsonify({"error": str(e)}), 500
-
 
 if __name__ == "__main__":
     app.run(debug=True)
