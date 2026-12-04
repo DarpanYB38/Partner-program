@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Partner Dashboard — Orviqon Technologies</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #0b0f19; color: #f8fafc; margin: 0; padding: 20px; }
+        .wrap { max-width: 900px; margin: auto; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; margin: 20px 0; }
+        .stat { background: #111827; padding: 18px; border-radius: 10px; border: 1px solid #1f2937; }
+        .stat h3 { margin: 0; font-size: 0.85rem; color: #94a3b8; }
+        .stat p { margin: 8px 0 0; font-size: 1.5rem; font-weight: bold; color: #38bdf8; }
+        .link-box { background: #1e293b; padding: 14px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; background: #111827; border-radius: 10px; overflow: hidden; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #1f2937; font-size: 0.9rem; }
+        th { background: #1e293b; color: #94a3b8; }
+        .badge-paid { background: #064e3b; color: #6ee7b7; padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; }
+        .badge-pending { background: #451a03; color: #fcd34d; padding: 4px 8px; border-radius: 6px; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <h2>Welcome, {{ partner.name }} ({{ partner.ref_code }})</h2>
+    <p style="color:#94a3b8;">Commission Rate: <strong>{{ (partner.commission_rate * 100)|int }}%</strong> | Payout UPI: <strong>{{ partner.upi_id }}</strong></p>
+
+    <div class="link-box">
+        <span id="refLink">{{ request.host_url }}?ref={{ partner.ref_code }}</span>
+        <button onclick="navigator.clipboard.writeText(document.getElementById('refLink').innerText); alert('Link Copied!');" style="padding:8px 14px; background:#0284c7; color:#fff; border:none; border-radius:6px; cursor:pointer;">Copy Referral Link</button>
+    </div>
+
+    <div class="grid">
+        <div class="stat"><h3>Closed Deals</h3><p>{{ deals|length }}</p></div>
+        <div class="stat"><h3>Total Commission Earned</h3><p>₹{{ total_earned }}</p></div>
+        <div class="stat"><h3>Pending Payout</h3><p style="color:#fbbf24;">₹{{ pending_payout }}</p></div>
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Client Name</th>
+                <th>Phone (Masked)</th>
+                <th>Plan</th>
+                <th>Client Paid</th>
+                <th>Your Share</th>
+                <th>Payout Status</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in deals %}
+            <tr>
+                <td>{{ d.client_name }}</td>
+                <td>{{ d.client_phone[:2] }}XXXXXX{{ d.client_phone[-2:] }}</td>
+                <td>{{ d.plan_name }}</td>
+                <td>₹{{ d.amount_paid }}</td>
+                <td style="color:#38bdf8; font-weight:bold;">₹{{ d.commission_amount }}</td>
+                <td><span class="{{ 'badge-paid' if d.payout_status == 'Paid' else 'badge-pending' }}">{{ d.payout_status }}</span></td>
+            </tr>
+            {% else %}
+            <tr><td colspan="6" style="text-align:center; color:#64748b;">No closed clients yet. Share your referral link to start earning!</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+</body>
+</html>

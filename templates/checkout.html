@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Official Payment Portal — Orviqon Technologies</title>
+    <script src="https://razorpay.com"></script>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #0b0f19; color: #f8fafc; margin: 0; padding: 20px; }
+        .container { max-width: 520px; margin: 30px auto; background: #111827; padding: 28px; border-radius: 12px; border: 1px solid #1f2937; }
+        h1 { font-size: 1.5rem; margin-bottom: 6px; color: #38bdf8; }
+        .warning { background: #451a03; border: 1px solid #f59e0b; color: #fde68a; padding: 12px; border-radius: 8px; font-size: 0.85rem; margin: 16px 0; }
+        label { display: block; margin-top: 14px; font-size: 0.9rem; color: #cbd5e1; }
+        input, select { width: 100%; padding: 11px; margin-top: 6px; border-radius: 8px; border: 1px solid #374151; background: #1f2937; color: #fff; box-sizing: border-box; font-size: 1rem; }
+        button { width: 100%; margin-top: 22px; padding: 14px; background: #0284c7; color: white; border: none; border-radius: 8px; font-size: 1rem; font-weight: 600; cursor: pointer; }
+        button:hover { background: #0369a1; }
+        .footer-links { text-align: center; margin-top: 20px; font-size: 0.85rem; }
+        .footer-links a { color: #94a3b8; text-decoration: none; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>Orviqon Technologies</h1>
+    <p style="color:#94a3b8; margin-top:0;">Official Project Onboarding & Payment Portal</p>
+
+    <div class="warning">
+        <strong>Security Notice:</strong> Orviqon Technologies accepts payments <u>strictly</u> through this official Razorpay portal. Never transfer money to any salesperson's personal UPI or bank account.
+    </div>
+
+    <form id="payForm">
+        <label>Select Project Plan</label>
+        <select id="plan_key" required>
+            {% for key, plan in plans.items() %}
+            <option value="{{ key }}">{{ plan.name }} — ₹{{ plan.price }}</option>
+            {% endfor %}
+        </select>
+
+        <label>Your Full Name / Business Name</label>
+        <input type="text" id="client_name" placeholder="e.g., Arjun Sharma" required>
+
+        <label>WhatsApp / Mobile Number</label>
+        <input type="tel" id="client_phone" placeholder="e.g., 9876543210" required>
+
+        <label>Email Address (For Invoice & Receipt)</label>
+        <input type="email" id="client_email" placeholder="you@company.com" required>
+
+        <label>Partner Referral Code (Optional)</label>
+        <input type="text" id="ref_code" value="{{ ref_code }}" placeholder="e.g., ORV101" {% if ref_code %}readonly{% endif %}>
+
+        <button type="submit" id="payBtn">Pay Securely via Razorpay</button>
+    </form>
+
+    <div class="footer-links">
+        <a href="/partner/login">Sales Partner Login →</a>
+    </div>
+</div>
+
+<script>
+document.getElementById("payForm").addEventListener("submit", async function(e) {
+    e.preventDefault();
+    const btn = document.getElementById("payBtn");
+    btn.disabled = true;
+    btn.innerText = "Creating Secure Order...";
+
+    const payload = {
+        plan_key: document.getElementById("plan_key").value,
+        client_name: document.getElementById("client_name").value,
+        client_phone: document.getElementById("client_phone").value,
+        client_email: document.getElementById("client_email").value,
+        ref_code: document.getElementById("ref_code").value
+    };
+
+    const res = await fetch("/create-order", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+    });
+    const orderData = await res.json();
+
+    if (!orderData.order_id) {
+        alert("Error creating order. Please check details.");
+        btn.disabled = false;
+        btn.innerText = "Pay Securely via Razorpay";
+        return;
+    }
+
+    const options = {
+        key: "{{ rzp_key }}",
+        amount: orderData.amount,
+        currency: "INR",
+        name: "Orviqon Technologies",
+        description: "Project Payment",
+        order_id: orderData.order_id,
+        prefill: {
+            name: payload.client_name,
+            email: payload.client_email,
+            contact: payload.client_phone
+        },
+        handler: async function(response) {
+            const verifyRes = await fetch("/verify-payment", {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify({
+                    ...payload,
+                    verified_ref: orderData.verified_ref,
+                    razorpay_order_id: response.razorpay_order_id,
+                    razorpay_payment_id: response.razorpay_payment_id,
+                    razorpay_signature: response.razorpay_signature
+                })
+            });
+            const result = await verifyRes.json();
+            if (result.status === "success") {
+                alert("Payment Verified & Received! Payment ID: " + response.razorpay_payment_id + "\nOur team will contact you shortly.");
+                window.location.reload();
+            } else {
+                alert("Payment verification failed. Contact Orviqon@gmail.com with Payment ID: " + response.razorpay_payment_id);
+            }
+        }
+    };
+    const rzp = new Razorpay(options);
+    rzp.open();
+    btn.disabled = false;
+    btn.innerText = "Pay Securely via Razorpay";
+});
+</script>
+</body>
+</html>

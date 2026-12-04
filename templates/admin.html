@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Panel — Orviqon Technologies</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #0b0f19; color: #f8fafc; padding: 20px; }
+        .wrap { max-width: 1100px; margin: auto; }
+        form.add { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; background: #111827; padding: 16px; border-radius: 10px; margin-bottom: 24px; }
+        input, button { padding: 10px; border-radius: 6px; border: 1px solid #374151; background: #1f2937; color: #fff; }
+        button { background: #0284c7; border: none; font-weight: bold; cursor: pointer; }
+        table { width: 100%; border-collapse: collapse; background: #111827; margin-bottom: 30px; }
+        th, td { padding: 10px; border-bottom: 1px solid #1f2937; text-align: left; font-size: 0.88rem; }
+        th { background: #1e293b; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <h2>Orviqon Admin — Add New Sales Partner</h2>
+    <form class="add" method="POST" action="/admin/add-partner">
+        <input name="name" placeholder="Full Name" required>
+        <input name="email" type="email" placeholder="Email" required>
+        <input name="password" placeholder="Login Password" required>
+        <input name="ref_code" placeholder="Code (e.g. ORV101)" required>
+        <input name="upi_id" placeholder="Partner UPI ID" required>
+        <input name="commission_rate" type="number" value="20" placeholder="Comm % (20 or 30)" required>
+        <button type="submit">+ Create Partner</button>
+    </form>
+
+    <h3>All Verified Client Payments</h3>
+    <table>
+        <thead>
+            <tr>
+                <th>Client</th>
+                <th>Phone</th>
+                <th>Plan</th>
+                <th>Paid (₹)</th>
+                <th>Ref Code</th>
+                <th>Commission</th>
+                <th>Razorpay ID</th>
+                <th>Status</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for d in deals %}
+            <tr>
+                <td>{{ d.client_name }}<br><small style="color:#94a3b8;">{{ d.client_email }}</small></td>
+                <td>{{ d.client_phone }}</td>
+                <td>{{ d.plan_name }}</td>
+                <td>₹{{ d.amount_paid }}</td>
+                <td><strong>{{ d.ref_code }}</strong></td>
+                <td>₹{{ d.commission_amount }}</td>
+                <td><small>{{ d.razorpay_payment_id }}</small></td>
+                <td>{{ d.payout_status }}</td>
+                <td>
+                    {% if d.payout_status == 'Pending' and d.ref_code != 'DIRECT' %}
+                    <form method="POST" action="/admin/mark-paid/{{ d.id }}">
+                        <button type="submit" style="background:#059669; padding:6px 10px;">Mark Paid</button>
+                    </form>
+                    {% else %}—{% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    <h3>Active Sales Partners</h3>
+    <table>
+        <thead><tr><th>Code</th><th>Name</th><th>Email</th><th>UPI ID</th><th>Rate</th></tr></thead>
+        <tbody>
+            {% for p in partners %}
+            <tr><td>{{ p.ref_code }}</td><td>{{ p.name }}</td><td>{{ p.email }}</td><td>{{ p.upi_id }}</td><td>{{ (p.commission_rate * 100)|int }}%</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+</body>
+</html>
