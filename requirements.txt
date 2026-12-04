@@ -1,6 +1,6 @@
 flask
 flask-sqlalchemy
-psycopg2-binary
+psycopg[binary]
 razorpay
 gunicorn
 werkzeug
