@@ -34,6 +34,12 @@
             {% endfor %}
         </select>
 
+        <label>Payment Option</label>
+        <select id="pay_type" required>
+            <option value="full">100% Full Payment</option>
+            <option value="half">50% Advance to Start Work (Balance on Delivery)</option>
+        </select>
+
         <label>Your Full Name / Business Name</label>
         <input type="text" id="client_name" placeholder="e.g., Arjun Sharma" required>
 
@@ -80,6 +86,7 @@ document.getElementById("payForm").addEventListener("submit", async function(e) 
 
     const payload = {
         plan_key: document.getElementById("plan_key").value,
+        pay_type: document.getElementById("pay_type").value,
         client_name: document.getElementById("client_name").value,
         client_phone: document.getElementById("client_phone").value,
         client_email: document.getElementById("client_email").value,
@@ -114,7 +121,7 @@ document.getElementById("payForm").addEventListener("submit", async function(e) 
         amount: orderData.amount,
         currency: "INR",
         name: "Orviqon Technologies",
-        description: "Project Payment",
+        description: orderData.plan_label || "Project Payment",
         order_id: orderData.order_id,
         prefill: {
             name: payload.client_name,
